@@ -101,6 +101,7 @@ tr.me td{color:#ffd23f;font-weight:800}
 .title .fsbtn{margin-left:auto}
 .rowbtns .fsbtn{flex:1}
 @media (pointer:coarse){.seg button,.tcard{min-height:48px}.kbtn,.rowbtns button{min-height:48px}}
+#credit{position:absolute;right:12px;bottom:8px;font-size:12px;font-weight:700;color:#fff;opacity:.7;pointer-events:none;letter-spacing:.3px;z-index:1}
 .bigb{width:100%;min-height:54px;margin-top:6px;border:0;border-radius:14px;font-size:20px;font-weight:900;font-family:inherit;color:#fff;background:linear-gradient(90deg,#14b8cc,#b4318f);cursor:pointer}
 .joinrow{display:flex;gap:8px;margin-top:10px}.joinrow .inp{flex:1;text-transform:uppercase;letter-spacing:3px;font-size:20px}
 .joinrow button{min-width:120px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font-size:17px;font-weight:900;font-family:inherit;cursor:pointer}
@@ -118,8 +119,9 @@ tr.me td{color:#ffd23f;font-weight:800}
 <canvas id="hud"></canvas>
 
 <div id="menu" class="screen">
+  <div id="credit">제공자 : 남호수</div>
   <div class="panel">
-    <div class="title"><h1>DRIFT RUSH</h1><span>드리프트 러시 · 프로토타입 v0.49</span><button class="fsbtn" type="button">전체화면</button></div>
+    <div class="title"><h1>DRIFT RUSH</h1><span>드리프트 러시 · 프로토타입 v0.50</span><button class="fsbtn" type="button">전체화면</button></div>
     <div class="grid">
       <div>
         <div class="opt"><div class="lab">모드</div><div class="seg" id="segMode"></div></div>
@@ -1863,7 +1865,7 @@ const GHOST_TINT=new Float32Array([0.6,0.85,1,0.75]),BLACK=new Float32Array([0,0
 const TOUCH=matchMedia('(pointer: coarse)').matches; // 태블릿·폰: 픽셀 수를 줄여 프레임 확보
 function resize(){const nW=innerWidth,nH=innerHeight,nD=settings.q==='high'?Math.min(devicePixelRatio||1,TOUCH?1.5:2):Math.min(devicePixelRatio||1,TOUCH?1:1.25);
   if(nW===W&&nH===H&&nD===DPR)return; // 주소창 출몰 등 잦은 resize에서 캔버스 재할당 방지
-  W=nW;H=nH;DPR=nD;
+  W=nW;H=nH;DPR=nD;SHOW.r=null;
   glc.width=Math.round(W*DPR);glc.height=Math.round(H*DPR);hud.width=Math.round(W*DPR);hud.height=Math.round(H*DPR);hx.setTransform(DPR,0,0,DPR,0,0);
   const n=G.humans.length;G.humans.forEach((p,i)=>{p.view=n===2?{x:i*W/2,y:0,w:W/2,h:H}:{x:0,y:0,w:W,h:H};p.narrow=p.view.w/p.view.h<1.1;});layoutButtons();}
 addEventListener('resize',resize);
@@ -1942,13 +1944,16 @@ function renderView(cam,v){
   gl.uniform1f(U.uSprite,0);gl.depthMask(true);gl.disable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);}
 // ================= 라이트 트레일 (화질 높음에서만) =================
 const TRAIL={buf:gl.createBuffer(),count:0};
-function updateTrails(){const now=performance.now()*0.001,hi=settings.q==='high',D=[];
+let TRAIL_F=new Float32Array(1<<15),TRAIL_N=0;
+function trailPush(x,y,z,r,g,b){if(TRAIL_N+10>TRAIL_F.length){const n=new Float32Array(TRAIL_F.length*2);n.set(TRAIL_F);TRAIL_F=n;}
+  const f=TRAIL_F,i=TRAIL_N;f[i]=x;f[i+1]=y;f[i+2]=z;f[i+3]=0;f[i+4]=1;f[i+5]=0;f[i+6]=r;f[i+7]=g;f[i+8]=b;f[i+9]=0;TRAIL_N+=10;}
+function updateTrails(){const now=performance.now()*0.001,hi=settings.q==='high';TRAIL_N=0;
   for(const k of G.karts){const m=k.mesh;if(!m||!m.trail||!m.trail.length)continue;k.trl=k.trl||[];
     if(hi&&k.rp&&!k.falling&&!k.can&&G.state==='race'){const M=bodyM(k);
       const sp=Math.hypot(k.vx,k.vz),I=clamp((sp-16)/20,0,1)*(k.boostT>0||k.instT>0||k.padB>0?1.7:1);
       k.trl.push({t:now,I,p:m.trail.map(q=>tf(M,q)),u:[M[4],M[5],M[6]],r:[M[0],M[1],M[2]]});}
     const bst=k.boostT>0||k.instT>0||k.padB>0;k.trLife=lerp(k.trLife||0.1,bst?0.5:0.1,bst?0.25:0.12);const LIFE=k.trLife;
-    while(k.trl.length&&now-k.trl[0].t>LIFE)k.trl.shift();if(!hi)k.trl.length=0;
+    while(k.trl.length&&(now-k.trl[0].t>LIFE||k.trl.length>24))k.trl.shift();if(!hi)k.trl.length=0;
     const L=k.trl,c=m.trailC;
     for(let j=0;j<m.trail.length;j++)for(let i=0;i<L.length-1;i++){const a=L[i],b=L[i+1],pa=a.p[j],pb=b.p[j];
       if(b.t-a.t>0.15||Math.hypot(pb[0]-pa[0],pb[1]-pa[1],pb[2]-pa[2])>3.5)continue;
@@ -1956,13 +1961,13 @@ function updateTrails(){const now=performance.now()*0.001,hi=settings.q==='high'
       const ca=[c[0]*fa,c[1]*fa,c[2]*fa],cb=[c[0]*fb,c[1]*fb,c[2]*fb],wa=0.025+0.06*ga,wb=0.025+0.06*gb;
       for(const dk of ['u','r']){const da=a[dk],db=b[dk];
         const A0=[pa[0]-da[0]*wa,pa[1]-da[1]*wa,pa[2]-da[2]*wa],A1=[pa[0]+da[0]*wa,pa[1]+da[1]*wa,pa[2]+da[2]*wa],B0=[pb[0]-db[0]*wb,pb[1]-db[1]*wb,pb[2]-db[2]*wb],B1=[pb[0]+db[0]*wb,pb[1]+db[1]*wb,pb[2]+db[2]*wb];
-        for(const [P,C] of [[A0,ca],[A1,ca],[B1,cb],[A0,ca],[B1,cb],[B0,cb]])D.push(P[0],P[1],P[2],0,1,0,C[0],C[1],C[2],0);}}}
-  TRAIL.count=D.length/10;if(TRAIL.count){gl.bindBuffer(gl.ARRAY_BUFFER,TRAIL.buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(D),gl.DYNAMIC_DRAW);curBuf=null;}}
+        for(const [P,C] of [[A0,ca],[A1,ca],[B1,cb],[A0,ca],[B1,cb],[B0,cb]])trailPush(P[0],P[1],P[2],C[0],C[1],C[2]);}}}
+  TRAIL.count=TRAIL_N/10;if(TRAIL.count){gl.bindBuffer(gl.ARRAY_BUFFER,TRAIL.buf);gl.bufferData(gl.ARRAY_BUFFER,TRAIL_F.subarray(0,TRAIL_N),gl.DYNAMIC_DRAW);curBuf=null;}}
 // ================= 메뉴 쇼룸 (선택 카트 360° 회전) =================
 const SHOW={meshes:{},c2:null,ctx:null};
 function renderShowroom(){
   const menu=$id('menu');if(!menu||menu.classList.contains('hidden'))return;
-  const cv=$id('showC');if(!cv)return;const r=cv.getBoundingClientRect();if(r.width<10||r.height<10)return;
+  const cv=$id('showC');if(!cv)return;const nr=performance.now();if(!SHOW.r||nr-SHOW.rt>400){SHOW.r=cv.getBoundingClientRect();SHOW.rt=nr;}const r=SHOW.r;if(r.width<10||r.height<10)return;
   const pw=Math.min(Math.round(r.width*DPR),glc.width),ph=Math.min(Math.round(r.height*DPR),glc.height);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
   const t=settings.k1,key=t+'_'+P_COLS[0];if(!SHOW.meshes[key])SHOW.meshes[key]=kartMesh(t,P_COLS[0]);const m=SHOW.meshes[key];
   gl.viewport(0,0,pw,ph);gl.scissor(0,0,pw,ph);gl.clearColor(0.03,0.035,0.055,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -2172,7 +2177,10 @@ const isFS=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 function toggleFS(){try{const el=document.documentElement;
   const p=isFS()?(document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen&&document.webkitExitFullscreen()):(el.requestFullscreen?el.requestFullscreen():el.webkitRequestFullscreen&&el.webkitRequestFullscreen());
   if(p&&p.catch)p.catch(()=>{});}catch(e){}}
-function refreshFS(){const t=isFS()?'전체화면 끄기':'전체화면';document.querySelectorAll('.fsbtn').forEach(b=>{b.textContent=t;});}
+function refreshFS(){const on=isFS(),t=on?'전체화면 끄기':'전체화면';document.querySelectorAll('.fsbtn').forEach(b=>{b.textContent=t;});
+  // 화면 방향 잠금은 전체화면 상태에서만 먹힘 → 전체화면이 켜진 뒤에 가로 고정
+  try{if(on){const p=screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape');if(p&&p.catch)p.catch(()=>{});}
+    else if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();}catch(e){}}
 document.querySelectorAll('.fsbtn').forEach(b=>{b.onclick=toggleFS;});
 document.addEventListener('fullscreenchange',refreshFS);document.addEventListener('webkitfullscreenchange',refreshFS);refreshFS();
 function togglePause(){onlinePauseLabels();
@@ -2183,7 +2191,6 @@ function resume(){if(G.mode==='online'){$id('pause').classList.add('hidden');ret
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.mode!=='online'&&(G.state==='race'||G.state==='countdown'))togglePause();});
 function startGame(){initAudio();
   try{if(matchMedia('(pointer: coarse)').matches&&document.documentElement.requestFullscreen&&!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}
-  try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(e){}
   ['menu','pause','result'].forEach(id=>$id(id).classList.add('hidden'));pointers.clear();keys.clear();setupRace(false);}
 function toMenu(){['pause','result'].forEach(id=>$id(id).classList.add('hidden'));$id('menu').classList.remove('hidden');refreshMenu();setupRace(true);}
 $id('go').onclick=startGame;
@@ -2280,8 +2287,8 @@ function refreshMenu(){
 // ================= 온라인 대결 (WebRTC P2P · 방장 중계) =================
 // 연결: 방 코드 → ntfy.sh 공개 신호 서버 + 같은 기기 다른 탭은 BroadcastChannel 로 초대/답장 교환 → WebRTC DataChannel 직접 연결
 // 경기: 각자 자기 카트만 시뮬레이션하고 위치를 20Hz 로 보냄. 방장이 받은 걸 다른 참가자에게 중계(별 구조, 최대 8명)
-const BUILD='v49b'+TRACKS.map(t=>t.id).join(',').length+'-'+TRACKS.length+'t'+KARTS.length+'k-'+TRACKS.map(t=>t.id[0]).join('')+KARTS.map(k=>k.id[0]).join('');
-const VERMSG='호스트와 게임 버전이 달라. 둘 다 최신 파일(v0.49)을 열어야 같은 맵에서 달릴 수 있어.';
+const BUILD='v50b'+TRACKS.map(t=>t.id).join(',').length+'-'+TRACKS.length+'t'+KARTS.length+'k-'+TRACKS.map(t=>t.id[0]).join('')+KARTS.map(k=>k.id[0]).join('');
+const VERMSG='호스트와 게임 버전이 달라. 둘 다 최신 파일(v0.50)을 열어야 같은 맵에서 달릴 수 있어.';
 const ON={role:null,id:'',code:'',peers:[],players:[],track:0,pc:null,dcC:null,dcS:null,subs:[],helloT:null,inRace:false,raceNo:0,sendAcc:0,remote:new Map(),fins:{},manualN:0,msg:'',connOK:false};
 const ON_COLS=[0xe8413c,0x3c7be8,0xffc93c,0x3ccf6e,0x9b5cff,0xff8a2b,0xff6fb5,0x22c3c3];
 const ON_MAX=8,TEAM_PTS=[10,8,6,5,4,3,2,1],TEAM_NM=['레드팀','블루팀'],TEAM_COL=[0xe8413c,0x3c7be8],TEAM_CAP=4;
@@ -2543,7 +2550,8 @@ function refreshOnline(){const el=$id('online');if(!el)return;
 // ================= 루프 =================
 G.last=performance.now();
 function frame(now){const dt=Math.min(0.05,Math.max(0,(now-G.last)/1000));G.last=now;
-  try{update(dt);render();}catch(e){console.error(e);}
+  let SKIP=0;
+  try{update(dt);const menuUp=!$id('menu').classList.contains('hidden');if(!menuUp||!(SKIP++&1))render();}catch(e){console.error(e);}
   requestAnimationFrame(frame);}
 $id('onBtn').onclick=openOnline;$id('onBack').onclick=closeOnline;$id('onHost').onclick=()=>{initAudio();hostCreate();};$id('onJoin').onclick=()=>{initAudio();clientJoin();};
 $id('onCode').addEventListener('keydown',e=>{if(e.key==='Enter')clientJoin();});
